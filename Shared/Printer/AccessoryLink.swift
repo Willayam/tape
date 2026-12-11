@@ -12,6 +12,26 @@ final class AccessoryLink: ByteLink, StreamDelegate {
 
     override var isOpen: Bool { session != nil }
 
+    /// iOS connects a paired printer by itself when it is turned on. These notifications let the app
+    /// connect right away, and notice when the printer turns off or sleeps.
+    override init() {
+        super.init()
+        EAAccessoryManager.shared().registerForLocalNotifications()
+        let center = NotificationCenter.default
+        center.addObserver(forName: .EAAccessoryDidConnect, object: nil, queue: .main) { [weak self] note in
+            let accessory = note.userInfo?[EAAccessoryKey] as? EAAccessory
+            guard accessory?.protocolStrings.contains(Self.protocolString) == true else { return }
+            MainActor.assumeIsolated { self?.onAvailable?() }
+        }
+        center.addObserver(forName: .EAAccessoryDidDisconnect, object: nil, queue: .main) { [weak self] note in
+            let accessory = note.userInfo?[EAAccessoryKey] as? EAAccessory
+            MainActor.assumeIsolated {
+                guard let self, let accessory, self.session?.accessory?.connectionID == accessory.connectionID else { return }
+                self.close()
+            }
+        }
+    }
+
     /// Shows the system sheet that pairs Bluetooth accessories.
     static func pair() async {
         await withCheckedContinuation { continuation in

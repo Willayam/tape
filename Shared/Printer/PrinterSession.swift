@@ -12,6 +12,8 @@ final class PrinterSession {
     }
 
     private(set) var phase: Phase = .idle
+    /// True while the Bluetooth link to the printer is open. It drops when the printer turns off or sleeps.
+    private(set) var isConnected = false
     private(set) var status: PrinterStatus?
     private(set) var lastError: PrinterError?
 
@@ -40,6 +42,11 @@ final class PrinterSession {
         AccessoryLink()
         #endif
     }()
+
+    init() {
+        link.onClose = { [weak self] in self?.isConnected = false }
+        link.onAvailable = { [weak self] in Task { await self?.refresh() } }
+    }
 
     var isBusy: Bool {
         switch phase {
@@ -132,15 +139,18 @@ final class PrinterSession {
     }
 
     private func connectAndQuery() async throws -> PrinterStatus {
+        let status: PrinterStatus
         do {
             try await link.open()
-            return try await queryStatus()
+            status = try await queryStatus()
         } catch PrinterError.noReply, PrinterError.disconnected {
             // A link left over from a printer that slept or switched off. Reconnect once.
             link.close()
             try await link.open()
-            return try await queryStatus()
+            status = try await queryStatus()
         }
+        isConnected = true
+        return status
     }
 
     private func queryStatus() async throws -> PrinterStatus {

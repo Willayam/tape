@@ -31,6 +31,11 @@ class ByteLink: NSObject {
     private var received = Data()
     private var waiter: (count: Int, token: UUID, continuation: CheckedContinuation<Data, Never>)?
 
+    /// Called whenever the link closes, whether the printer went away or the app closed it.
+    var onClose: (() -> Void)?
+    /// Called when the platform reports that the printer has come within reach, such as being turned on.
+    var onAvailable: (() -> Void)?
+
     var isOpen: Bool { false }
     func open() async throws { fatalError("subclass") }
     func write(_ data: Data) async throws { fatalError("subclass") }
@@ -63,6 +68,7 @@ class ByteLink: NSObject {
 
     /// Wakes a pending read when the transport goes away.
     func didDisconnect() {
+        onClose?()
         if let waiter {
             self.waiter = nil
             waiter.continuation.resume(returning: take(received.count))

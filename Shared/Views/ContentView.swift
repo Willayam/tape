@@ -4,6 +4,7 @@ struct ContentView: View {
     @Environment(LabelStore.self) private var store
     @Environment(PrinterSession.self) private var printer
     @State private var selection: LabelDesign.ID?
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationSplitView {
@@ -52,6 +53,12 @@ struct ContentView: View {
             if selection == nil { selection = store.labels.first?.id }
             #endif
             await printer.refresh()
+        }
+        // Coming back to the app is when a printer that was off or asleep is most likely on again.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active && !printer.isConnected {
+                Task { await printer.refresh() }
+            }
         }
     }
 
