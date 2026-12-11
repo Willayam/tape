@@ -12,7 +12,8 @@ A label maker app for the Brother PT-P300BT (the P-touch Cube), for Mac and iPho
 - Add a QR code for a web address or short text. It fills the 9 mm the printer can reach, and the app picks the smallest code that holds the text, because bigger squares scan more reliably. Codes up to 29 squares across, about 50 characters, scanned with a phone from 12 mm tape.
 - Search about 10,000 icons by keyword: SF Symbols, Phosphor, and 46 clothing icons such as boxers, sweaters, scarves and mittens.
 - Preview the exact black-and-white image the printer receives, on the colour of the tape you have loaded.
-- The app sizes each label so its tallest letter or icon fills the 9 mm the printer can reach, so nothing gets cut off. Set a point size instead when labels should match, and the editor shows the size of every label so you can reuse it.
+- The app sizes text so that Å, Ö, g and y would all fit the 9 mm the printer can reach. Every label in the same font and number of lines comes out the same size, and nothing gets cut off. Set a smaller point size if you like, and the editor shows the size of every label so you can reuse it.
+- Print labels back to back with Save Tape Between Labels in the printer menu, so the printer doesn't feed 25 mm of blank tape after each one.
 - Choose from five fonts and five weights, plus plain, outlined or white-on-black styles, a fixed length and the space at each end.
 - See the printer's tape width and colour, battery level and errors in plain words.
 - Saved labels stay in a list on the side.
@@ -61,7 +62,7 @@ The Mac opens the Bluetooth serial channel with IOBluetooth. The iPhone uses the
 The printer has a few fixed limits:
 - It prints at 180 dots per inch, on tape 3.5, 6, 9 or 12 mm wide.
 - On 12 mm tape, the head reaches only the middle 9 mm, which is 64 dots.
-- It feeds about 25 mm of blank tape before every label, and that can't be turned off.
+- The cutter sits about 25 mm past the print head, so the printer feeds each label that far to reach it. With Save Tape Between Labels on, the app tells the printer to chain labels and skip that feed. The last label stays inside until you press Feed Out.
 
 ## Status
 

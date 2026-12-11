@@ -133,10 +133,13 @@ struct LabelEditorView: View {
         }
         .safeAreaInset(edge: .bottom) {
             if !editing {
-                printButton
-                    .controlSize(.large)
-                    .padding(.horizontal)
-                    .padding(.bottom, 8)
+                HStack {
+                    if printer.labelInside { feedButton }
+                    printButton
+                }
+                .controlSize(.large)
+                .padding(.horizontal)
+                .padding(.bottom, 8)
             }
         }
         #endif
@@ -145,6 +148,11 @@ struct LabelEditorView: View {
                 PrinterStatusMenu()
             }
             #if os(macOS)
+            if printer.labelInside {
+                ToolbarItem(placement: .primaryAction) {
+                    feedButton
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 printButton
                     .labelStyle(.titleOnly)
@@ -192,7 +200,8 @@ struct LabelEditorView: View {
         #else
         let maxScale: CGFloat = 3
         #endif
-        return TapePreview(design: design, status: printer.status, maxScale: maxScale)
+        return TapePreview(design: design, status: printer.status, maxScale: maxScale,
+                           leaderMM: printer.leaderPerLabelMM)
             .frame(maxWidth: .infinity)
             .animation(.snappy(duration: 0.2), value: design.renderKey)
     }
@@ -309,6 +318,18 @@ struct LabelEditorView: View {
         } else {
             button.buttonStyle(.borderedProminent)
         }
+    }
+
+    /// Shown while a chained label waits inside the printer, so it can come out without printing another.
+    private var feedButton: some View {
+        Button {
+            Task { await printer.feed() }
+        } label: {
+            Label("Feed Out", systemImage: "scissors")
+        }
+        .buttonStyle(.bordered)
+        .disabled(printer.isBusy)
+        .help("Feed the last label out to the cutter")
     }
 
     private var printProgress: Double {

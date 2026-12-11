@@ -54,10 +54,12 @@ enum LabelRasterizer {
     }
 
     /// Sizes the text so the tallest line's ink fills its slot without touching the band's edge,
-    /// then centers each line on its ink. A "p" tail or a tall icon shrinks the line instead of being cut off.
+    /// then centers each line on its ink. Each line is measured with `envelope` appended, so every
+    /// label in a font gets the same size and baseline whichever letters it uses. Only an icon taller
+    /// than the envelope shrinks a line, instead of being cut off.
     static func layout(for design: LabelDesign) -> LabelCanvas.Layout {
         let slots = LabelCanvas.Slots(design)
-        let inks = slots.lines.map { ink(of: $0, design: design) }
+        let inks = slots.lines.map { ink(of: $0 + [.text(envelope)], design: design) }
         // Two dots of clearance top and bottom absorb rounding when the measurement is scaled down.
         let room = slots.lineHeight - 4
         let fill = inks.map { room / $0.height * referenceSize }.min() ?? slots.lineHeight * 0.8
@@ -77,6 +79,8 @@ enum LabelRasterizer {
     }
 
     private static let referenceSize: CGFloat = 200
+    /// The tallest capital and accents, the ascenders and the descenders a label is likely to use.
+    private static let envelope = " ÅÄÖÉHdlgjpqyåäö"
     private static var inkCache: [String: Ink] = [:]
 
     /// Renders a line large and finds the rows that hold ink. Text and icons scale linearly,

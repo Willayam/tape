@@ -6,6 +6,8 @@ struct TapePreview: View {
     var status: PrinterStatus?
     var maxScale: CGFloat = 3
     var showsCaption = true
+    /// Blank tape the printer feeds for each label, which the caption adds to the label's length.
+    var leaderMM = PrinterSession.leaderMM
     var alignment: HorizontalAlignment = .center
 
     var body: some View {
@@ -47,7 +49,7 @@ struct TapePreview: View {
 
             if showsCaption && !design.isEmpty {
                 let length = Int(bitmap.lengthMM.rounded())
-                let used = Int((bitmap.lengthMM + PrinterSession.leaderMM).rounded())
+                let used = Int((bitmap.lengthMM + leaderMM).rounded())
                 Text("\(length) mm long, uses about \(used) mm of tape")
                     .font(.caption)
                     .foregroundStyle(.secondary)

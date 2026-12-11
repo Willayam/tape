@@ -12,11 +12,13 @@ enum PTCBP {
     static let printAndFeed = Data([0x1A])
 
     /// Everything up to the print command: setup followed by one command per raster line.
+    /// With `chain`, the printer stops when the last line is printed instead of feeding the label
+    /// out to the cutter, so the next label starts right behind it.
     static func job(lines: [[UInt8]], mediaType: UInt8, widthMM: UInt8, lengthMM: UInt8,
-                    endMarginDots: UInt16 = 0, compress: Bool = true) -> Data {
+                    chain: Bool = false, endMarginDots: UInt16 = 0, compress: Bool = true) -> Data {
         var out = reset
         out += printInformation(mediaType: mediaType, widthMM: widthMM, lengthMM: lengthMM, lineCount: UInt32(lines.count))
-        out += [0x1B, 0x69, 0x4B, 0x08]  // advanced mode: no page chaining
+        out += [0x1B, 0x69, 0x4B, chain ? 0x00 : 0x08]  // advanced mode: page chaining on or off
         out += [0x1B, 0x69, 0x4D, 0x00]  // mode: no auto cut, no mirror
         out += [0x1B, 0x69, 0x64, UInt8(endMarginDots & 0xFF), UInt8(endMarginDots >> 8)]
         out += [0x4D, compress ? 0x02 : 0x00]
