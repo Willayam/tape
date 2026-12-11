@@ -32,7 +32,7 @@ struct LabelCanvas: View {
             let count = max(lines.count, 1)
             framed = design.style != .plain
             inset = framed ? max(3, (height * 0.1).rounded()) : 0
-            gap = count > 1 ? max(1, (height * 0.04).rounded()) : 0
+            gap = count > 1 ? max(1, (height * 0.03).rounded()) : 0
             lineHeight = (height - inset * 2 - gap * CGFloat(count - 1)) / CGFloat(count)
         }
 
