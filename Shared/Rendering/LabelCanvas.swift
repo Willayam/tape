@@ -11,8 +11,6 @@ struct LabelCanvas: View {
         var fontSize: CGFloat
         /// The largest size this text's ink fits the band at, which is the size when no point size is set.
         var fitSize: CGFloat
-        /// The largest size any text in this font fits at. A set point size is capped here.
-        var matchSize: CGFloat
         /// Moves each non-blank line from the middle of its slot to where the block layout puts it.
         var offsets: [CGFloat]
     }

@@ -53,48 +53,27 @@ enum LabelRasterizer {
         return LabelBitmap(width: image.width, height: height, ink: threshold(image, height: height))
     }
 
-    /// Sets the lines as one block whose ink fills the band edge to edge.
-    /// Fit is the largest size this text allows, with each row as close to the next as its own letters
-    /// permit. A set point size is capped at `matchSize`, where every line also holds `envelope` and rows
-    /// sit at a fixed pitch, so a size that prints on one label prints the same on all.
+    /// Sets the lines as one block whose ink fills the band edge to edge, each row as close to the
+    /// next as its own letters permit. Fit is the largest size this text allows. A set point size
+    /// prints exactly, unless it is bigger than Fit, so it is capped there instead of being cut off.
     static func layout(for design: LabelDesign) -> LabelCanvas.Layout {
         let slots = LabelCanvas.Slots(design)
         guard !slots.lines.isEmpty else {
             let size = slots.lineHeight * 0.8
-            return LabelCanvas.Layout(fontSize: size, fitSize: size, matchSize: size, offsets: [])
+            return LabelCanvas.Layout(fontSize: size, fitSize: size, offsets: [])
         }
         // One dot of clearance at each edge absorbs the renderer snapping lines to whole dots.
         let room = slots.height - slots.inset * 2 - 2
-        let fitting = { size in fittingBlock(slots.lines, design: design, fontSize: size, gap: slots.gap) }
-        let matching = { size in matchingBlock(slots.lines, design: design, fontSize: size, gap: slots.gap) }
-        let fit = largestSize(room: room, block: fitting)
-        let match = largestSize(room: room, block: matching)
-        let fontSize = design.pointSize.map { min($0 * LabelDesign.dotsPerPoint, match) } ?? fit
-        let block = design.pointSize == nil ? fitting(fontSize) : matching(fontSize)
-        let centers = block.centers(fontSize: fontSize, middle: slots.height / 2)
+        let block = { (size: CGFloat) in
+            Block(inks: slots.lines.map { ink(of: $0, design: design, fontSize: size) }, gap: slots.gap)
+        }
+        let fit = largestSize(room: room, block: block)
+        let fontSize = design.pointSize.map { min($0 * LabelDesign.dotsPerPoint, fit) } ?? fit
+        let centers = block(fontSize).centers(fontSize: fontSize, middle: slots.height / 2)
         return LabelCanvas.Layout(
             fontSize: fontSize,
             fitSize: fit,
-            matchSize: match,
             offsets: centers.indices.map { centers[$0] - slots.center(of: $0) }
-        )
-    }
-
-    /// Fit: each row sits `gap` below the lowest ink of the row above, so "Svart" over "Peppar"
-    /// keeps no room for tails that aren't there.
-    private static func fittingBlock(_ lines: [LabelLine], design: LabelDesign, fontSize: CGFloat, gap: CGFloat) -> Block {
-        let inks = lines.map { ink(of: $0, design: design, fontSize: fontSize) }
-        return Block(inks: inks, spacing: inks, gap: gap)
-    }
-
-    /// A set size: every row is spaced as if it had ascenders and descenders, and the block is
-    /// centered as if every row held `envelope`, so labels at one size share their baselines.
-    private static func matchingBlock(_ lines: [LabelLine], design: LabelDesign, fontSize: CGFloat, gap: CGFloat) -> Block {
-        let pitch = ink(of: [.text(lineEnvelope)], design: design, fontSize: fontSize)
-        return Block(
-            inks: lines.map { ink(of: $0 + [.text(envelope)], design: design, fontSize: fontSize) },
-            spacing: Array(repeating: pitch, count: lines.count),
-            gap: gap
         )
     }
 
@@ -106,12 +85,10 @@ enum LabelRasterizer {
         return size
     }
 
-    /// Lines stacked so the bottom of one row's `spacing` ink sits `gap` above the top of the next.
+    /// Lines stacked so the bottom of one row's ink sits `gap` above the top of the next,
+    /// so "Svart" over "Peppar" keeps no room for tails that aren't there.
     private struct Block {
-        /// The ink that has to fit the band.
         let inks: [Ink]
-        /// The ink that neighbouring rows must not overlap.
-        let spacing: [Ink]
         let gap: CGFloat
 
         /// The middle of each line's layout box, relative to the first.
@@ -119,7 +96,7 @@ enum LabelRasterizer {
             let scale = fontSize / referenceSize
             var result: [CGFloat] = [0]
             for i in inks.indices.dropFirst() {
-                result.append(result[i - 1] + (spacing[i - 1].bottom - spacing[i].top) * scale + gap)
+                result.append(result[i - 1] + (inks[i - 1].bottom - inks[i].top) * scale + gap)
             }
             return result
         }
@@ -161,10 +138,6 @@ enum LabelRasterizer {
     }
 
     nonisolated private static let referenceSize: CGFloat = 200
-    /// The tallest capital and accents, the ascenders and the descenders a label is likely to use.
-    private static let envelope = " ÅÄÖÉHdlgjpqyåäö"
-    /// Sets the pitch between lines. Accents on capitals are left out: they rarely sit under a "p".
-    private static let lineEnvelope = "Hdlgjpqy"
     private static var inkCache: [String: Ink] = [:]
 
     /// Renders a line at `fontSize`, magnified to `referenceSize`, and finds the rows that hold ink.

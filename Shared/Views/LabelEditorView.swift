@@ -100,12 +100,7 @@ struct LabelEditorView: View {
             } header: {
                 Text("Style")
             } footer: {
-                let match = sizes.match
-                if let pointSize = design.pointSize, pointSize > match + 0.05 {
-                    Text("Labels on this tape match up to \(match.formatted(.number.precision(.fractionLength(0...1)))) pt, so \(Int(pointSize)) pt prints at that.")
-                } else if design.pointSize == nil, sizes.fit > match.rounded(.down) + 1 {
-                    Text("Fit fills the tape with this text. Set a size to make labels match.")
-                }
+                sizeNote
             }
 
             Section("Tape") {
@@ -209,39 +204,68 @@ struct LabelEditorView: View {
             .animation(.snappy(duration: 0.2), value: design.renderKey)
     }
 
-    /// In points: the size with no point size set, and the largest size every label prints at.
-    private var sizes: (fit: Double, match: Double) {
-        let layout = LabelRasterizer.layout(for: design)
-        return (layout.fitSize / LabelDesign.dotsPerPoint, layout.matchSize / LabelDesign.dotsPerPoint)
+    /// The largest size this label fits, in points.
+    private var fitPoints: Double {
+        LabelRasterizer.layout(for: design).fitSize / LabelDesign.dotsPerPoint
     }
 
-    /// Shows the size in points either way, so a label sized to fit can be matched on the next one.
-    /// The first step down from Fit lands on the largest whole size every label prints at.
+    /// A size typed or stepped here prints exactly, so two labels set to the same number match.
+    /// Fit sizes the label to fill the tape instead.
     private var sizeRow: some View {
-        let (fit, match) = sizes
-        let shown = design.pointSize ?? fit.rounded()
-        let largest = max(4, min(fit, match).rounded(.down))
-        let below = design.pointSize.map { min($0, largest + 1) - 1 }
-            ?? (shown > largest ? largest : largest - 1)
-        let above = design.pointSize.flatMap { $0 < largest ? $0 + 1 : nil }
+        let fit = fitPoints
+        let shown = design.pointSize ?? (fit * 10).rounded(.down) / 10
         return HStack {
             Text("Size")
             Spacer()
-            if design.pointSize != nil {
-                Button("Fit") { design.pointSize = nil }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-            }
-            Text(design.pointSize == nil ? "Fit, \(Int(shown)) pt" : "\(Int(shown)) pt")
+            fitButton
+            TextField("Size", value: Binding(
+                get: { shown },
+                set: { design.pointSize = min(max($0, 4), 72) }
+            ), format: .number.precision(.fractionLength(0...1)))
+            .labelsHidden()
+            .textFieldStyle(.roundedBorder)
+            .multilineTextAlignment(.trailing)
+            .frame(width: 52)
+            #if os(iOS)
+            .keyboardType(.decimalPad)
+            #endif
+            Text("pt")
                 .foregroundStyle(.secondary)
             Stepper(
                 "Size",
-                onIncrement: above.map { size in { design.pointSize = size } },
-                onDecrement: below >= 4 ? { design.pointSize = below } : nil
+                onIncrement: shown < 72 ? { design.pointSize = shown.rounded(.down) + 1 } : nil,
+                onDecrement: shown > 4 ? { design.pointSize = shown.rounded(.up) - 1 } : nil
             )
             .labelsHidden()
         }
         .monospacedDigit()
+    }
+
+    @ViewBuilder
+    private var fitButton: some View {
+        let button = Button("Fit") { design.pointSize = nil }
+            .controlSize(.small)
+            .help("Make this label as big as the tape allows")
+        if design.pointSize == nil {
+            button.buttonStyle(.borderedProminent)
+        } else {
+            button.buttonStyle(.bordered)
+        }
+    }
+
+    private var sizeNote: some View {
+        let fit = fitPoints
+        let largest = fit.formatted(.number.precision(.fractionLength(1)))
+        return Group {
+            if let size = design.pointSize, size > fit + 0.05 {
+                Text("Too big for this label. It fits up to \(largest) pt, so it prints at \(largest) pt. Lower the size to match your other labels.")
+                    .foregroundStyle(.red)
+            } else if let size = design.pointSize {
+                Text("Prints at exactly \(size.formatted()) pt. This label fits up to \(largest) pt.")
+            } else {
+                Text("Fit prints this label at \(largest) pt, as big as the tape allows. Type a size to print labels at the same size.")
+            }
+        }
     }
 
     @ViewBuilder
