@@ -56,7 +56,7 @@ final class LabelStore {
         return zip(labels, legacy).map { label, old in
             guard label.pointSize == nil, let scale = old.textScale, scale < 1 else { return label }
             var copy = label
-            let fill = LabelRasterizer.layout(for: label).fillSize
+            let fill = LabelRasterizer.layout(for: label).fitSize
             copy.pointSize = (fill * max(scale, 0.3) / LabelDesign.dotsPerPoint).rounded()
             return copy
         }

@@ -4,6 +4,7 @@ struct PrinterStatusMenu: View {
     @Environment(PrinterSession.self) private var printer
 
     var body: some View {
+        @Bindable var printer = printer
         Menu {
             if let status = printer.status {
                 Text(status.modelName)
@@ -14,6 +15,12 @@ struct PrinterStatusMenu: View {
             if case .failed(let message) = printer.phase {
                 Text(message)
             }
+            Divider()
+            Toggle("Save Tape Between Labels", systemImage: "rectangle.split.3x1", isOn: $printer.chainLabels)
+            Button("Feed Out Last Label", systemImage: "scissors") {
+                Task { await printer.feed() }
+            }
+            .disabled(printer.isBusy)
             Divider()
             Button("Reconnect", systemImage: "arrow.clockwise") {
                 Task { await printer.refresh() }

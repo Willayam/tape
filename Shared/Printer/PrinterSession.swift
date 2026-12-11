@@ -15,7 +15,20 @@ final class PrinterSession {
     private(set) var status: PrinterStatus?
     private(set) var lastError: PrinterError?
 
-    /// The Cube feeds this much blank tape before the first printed dot. It can't be trimmed.
+    /// Prints labels back to back. The printer leaves each label under the head instead of feeding
+    /// it out, which saves the 25 mm between labels. The last one comes out with `feed()`.
+    var chainLabels = UserDefaults.standard.bool(forKey: "chainLabels") {
+        didSet { UserDefaults.standard.set(chainLabels, forKey: "chainLabels") }
+    }
+
+    /// A chained label is still inside the printer, waiting for the next label or a feed.
+    private(set) var labelInside = false
+
+    /// Blank tape each label costs on top of its own length.
+    var leaderPerLabelMM: Double { chainLabels ? 0 : Self.leaderMM }
+
+    /// The distance from the print head to the cutter. Each label is fed this far after printing,
+    /// so it becomes blank tape in front of the next label, unless labels are chained.
     static let leaderMM = 25.0
     /// Print speed from Brother's spec sheet.
     static let speedMMPerSecond = 20.0
@@ -44,7 +57,7 @@ final class PrinterSession {
     }
 
     /// A label to print once the connection that's opening finishes.
-    private var queued: (bitmap: LabelBitmap, tape: TapeWidth)?
+    private var queued: (bitmap: LabelBitmap, tape: TapeWidth?, chain: Bool)?
 
     func refresh() async {
         guard !isBusy else { return }
@@ -59,18 +72,24 @@ final class PrinterSession {
         }
         if let next = queued {
             queued = nil
-            await send(next.bitmap, tape: next.tape)
+            await send(next.bitmap, tape: next.tape, chain: next.chain)
         }
     }
 
     func print(_ design: LabelDesign) async {
         guard !design.isEmpty else { return }
-        await send(LabelRasterizer.bitmap(for: design), tape: design.tape)
+        await send(LabelRasterizer.bitmap(for: design), tape: design.tape, chain: chainLabels)
     }
 
-    private func send(_ bitmap: LabelBitmap, tape: TapeWidth) async {
+    /// Feeds the last chained label out to the cutter by printing a blank sliver without chaining.
+    func feed() async {
+        let blank = LabelBitmap(width: 8, height: 1, ink: Array(repeating: false, count: 8))
+        await send(blank, tape: nil, chain: false)
+    }
+
+    private func send(_ bitmap: LabelBitmap, tape: TapeWidth?, chain: Bool) async {
         if phase == .connecting {
-            queued = (bitmap, tape)
+            queued = (bitmap, tape, chain)
             return
         }
         guard !isBusy else { return }
@@ -80,13 +99,13 @@ final class PrinterSession {
             self.status = status
             guard status.hasTape else { throw PrinterError.noTape }
             guard status.isReady else { throw PrinterError.notReady(status.problems) }
-            if let loaded = status.tape, loaded != tape {
+            if let tape, let loaded = status.tape, loaded != tape {
                 throw PrinterError.tapeMismatch(loaded: loaded, label: tape)
             }
 
             let lines = PTCBP.rasterLines(width: bitmap.width, height: bitmap.height) { bitmap[$0, $1] }
             let job = PTCBP.job(lines: lines, mediaType: status.mediaType,
-                                widthMM: status.tapeWidthMM, lengthMM: status.tapeLengthMM)
+                                widthMM: status.tapeWidthMM, lengthMM: status.tapeLengthMM, chain: chain)
             var offset = job.startIndex
             while offset < job.endIndex {
                 let end = min(offset + 512, job.endIndex)
@@ -97,8 +116,9 @@ final class PrinterSession {
 
             link.discardReceived()
             try await link.write(PTCBP.printAndFeed)
-            try await waitForCompletion(tapeMM: bitmap.lengthMM + Self.leaderMM)
+            try await waitForCompletion(tapeMM: bitmap.lengthMM + (chain ? 0 : Self.leaderMM))
             try? await link.write(PTCBP.reset)
+            labelInside = chain
             phase = .printed
             lastError = nil
             Task {

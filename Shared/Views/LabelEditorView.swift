@@ -100,9 +100,7 @@ struct LabelEditorView: View {
             } header: {
                 Text("Style")
             } footer: {
-                if let pointSize = design.pointSize, pointSize > fillPoints + 0.05 {
-                    Text("\(Int(pointSize)) pt doesn't fit this tape, so it prints at \(fillPoints.formatted(.number.precision(.fractionLength(0...1)))) pt.")
-                }
+                sizeNote
             }
 
             Section("Tape") {
@@ -133,10 +131,13 @@ struct LabelEditorView: View {
         }
         .safeAreaInset(edge: .bottom) {
             if !editing {
-                printButton
-                    .controlSize(.large)
-                    .padding(.horizontal)
-                    .padding(.bottom, 8)
+                HStack {
+                    if printer.labelInside { feedButton }
+                    printButton
+                }
+                .controlSize(.large)
+                .padding(.horizontal)
+                .padding(.bottom, 8)
             }
         }
         #endif
@@ -145,6 +146,11 @@ struct LabelEditorView: View {
                 PrinterStatusMenu()
             }
             #if os(macOS)
+            if printer.labelInside {
+                ToolbarItem(placement: .primaryAction) {
+                    feedButton
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 printButton
                     .labelStyle(.titleOnly)
@@ -192,43 +198,74 @@ struct LabelEditorView: View {
         #else
         let maxScale: CGFloat = 3
         #endif
-        return TapePreview(design: design, status: printer.status, maxScale: maxScale)
+        return TapePreview(design: design, status: printer.status, maxScale: maxScale,
+                           leaderMM: printer.leaderPerLabelMM)
             .frame(maxWidth: .infinity)
             .animation(.snappy(duration: 0.2), value: design.renderKey)
     }
 
-    /// The size the label prints at when no point size is set.
-    private var fillPoints: Double {
-        LabelRasterizer.layout(for: design).fillSize / LabelDesign.dotsPerPoint
+    /// The largest size this label fits, in points.
+    private var fitPoints: Double {
+        LabelRasterizer.layout(for: design).fitSize / LabelDesign.dotsPerPoint
     }
 
-    /// Shows the size in points either way, so a label sized to fit can be matched on the next one.
-    /// The first step down from Fit lands on the whole size just below it.
+    /// A size typed or stepped here prints exactly, so two labels set to the same number match.
+    /// Fit sizes the label to fill the tape instead.
     private var sizeRow: some View {
-        let fill = fillPoints
-        let shown = design.pointSize ?? fill.rounded()
-        let largest = max(4, fill.rounded(.down))
-        let below = design.pointSize.map { min($0, largest + 1) - 1 }
-            ?? (shown > largest ? largest : largest - 1)
-        let above = design.pointSize.flatMap { $0 < largest ? $0 + 1 : nil }
+        let fit = fitPoints
+        let shown = design.pointSize ?? (fit * 10).rounded(.down) / 10
         return HStack {
             Text("Size")
             Spacer()
-            if design.pointSize != nil {
-                Button("Fit") { design.pointSize = nil }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-            }
-            Text(design.pointSize == nil ? "Fit, \(Int(shown)) pt" : "\(Int(shown)) pt")
+            fitButton
+            TextField("Size", value: Binding(
+                get: { shown },
+                set: { design.pointSize = min(max($0, 4), 72) }
+            ), format: .number.precision(.fractionLength(0...1)))
+            .labelsHidden()
+            .textFieldStyle(.roundedBorder)
+            .multilineTextAlignment(.trailing)
+            .frame(width: 52)
+            #if os(iOS)
+            .keyboardType(.decimalPad)
+            #endif
+            Text("pt")
                 .foregroundStyle(.secondary)
             Stepper(
                 "Size",
-                onIncrement: above.map { size in { design.pointSize = size } },
-                onDecrement: below >= 4 ? { design.pointSize = below } : nil
+                onIncrement: shown < 72 ? { design.pointSize = shown.rounded(.down) + 1 } : nil,
+                onDecrement: shown > 4 ? { design.pointSize = shown.rounded(.up) - 1 } : nil
             )
             .labelsHidden()
         }
         .monospacedDigit()
+    }
+
+    @ViewBuilder
+    private var fitButton: some View {
+        let button = Button("Fit") { design.pointSize = nil }
+            .controlSize(.small)
+            .help("Make this label as big as the tape allows")
+        if design.pointSize == nil {
+            button.buttonStyle(.borderedProminent)
+        } else {
+            button.buttonStyle(.bordered)
+        }
+    }
+
+    private var sizeNote: some View {
+        let fit = fitPoints
+        let largest = fit.formatted(.number.precision(.fractionLength(1)))
+        return Group {
+            if let size = design.pointSize, size > fit + 0.05 {
+                Text("Too big for this label. It fits up to \(largest) pt, so it prints at \(largest) pt. Lower the size to match your other labels.")
+                    .foregroundStyle(.red)
+            } else if let size = design.pointSize {
+                Text("Prints at exactly \(size.formatted()) pt. This label fits up to \(largest) pt.")
+            } else {
+                Text("Fit prints this label at \(largest) pt, as big as the tape allows. Type a size to print labels at the same size.")
+            }
+        }
     }
 
     @ViewBuilder
@@ -309,6 +346,18 @@ struct LabelEditorView: View {
         } else {
             button.buttonStyle(.borderedProminent)
         }
+    }
+
+    /// Shown while a chained label waits inside the printer, so it can come out without printing another.
+    private var feedButton: some View {
+        Button {
+            Task { await printer.feed() }
+        } label: {
+            Label("Feed Out", systemImage: "scissors")
+        }
+        .buttonStyle(.bordered)
+        .disabled(printer.isBusy)
+        .help("Feed the last label out to the cutter")
     }
 
     private var printProgress: Double {
