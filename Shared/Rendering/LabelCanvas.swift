@@ -9,9 +9,11 @@ struct LabelCanvas: View {
 
     struct Layout {
         var fontSize: CGFloat
-        /// The largest size whose ink fits the band, which is also the size when no point size is set.
-        var fillSize: CGFloat
-        /// Moves each non-blank line so its ink, not its font's line box, is centered in its slot.
+        /// The largest size this text's ink fits the band at, which is the size when no point size is set.
+        var fitSize: CGFloat
+        /// The largest size any text in this font fits at. A set point size is capped here.
+        var matchSize: CGFloat
+        /// Moves each non-blank line from the middle of its slot to where the block layout puts it.
         var offsets: [CGFloat]
     }
 
@@ -32,6 +34,10 @@ struct LabelCanvas: View {
             inset = framed ? max(3, (height * 0.1).rounded()) : 0
             gap = count > 1 ? max(1, (height * 0.04).rounded()) : 0
             lineHeight = (height - inset * 2 - gap * CGFloat(count - 1)) / CGFloat(count)
+        }
+
+        func center(of line: Int) -> CGFloat {
+            inset + CGFloat(line) * (lineHeight + gap) + lineHeight / 2
         }
     }
 

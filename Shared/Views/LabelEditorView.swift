@@ -100,8 +100,11 @@ struct LabelEditorView: View {
             } header: {
                 Text("Style")
             } footer: {
-                if let pointSize = design.pointSize, pointSize > fillPoints + 0.05 {
-                    Text("\(Int(pointSize)) pt doesn't fit this tape, so it prints at \(fillPoints.formatted(.number.precision(.fractionLength(0...1)))) pt.")
+                let match = sizes.match
+                if let pointSize = design.pointSize, pointSize > match + 0.05 {
+                    Text("Labels on this tape match up to \(match.formatted(.number.precision(.fractionLength(0...1)))) pt, so \(Int(pointSize)) pt prints at that.")
+                } else if design.pointSize == nil, sizes.fit > match.rounded(.down) + 1 {
+                    Text("Fit fills the tape with this text. Set a size to make labels match.")
                 }
             }
 
@@ -206,17 +209,18 @@ struct LabelEditorView: View {
             .animation(.snappy(duration: 0.2), value: design.renderKey)
     }
 
-    /// The size the label prints at when no point size is set.
-    private var fillPoints: Double {
-        LabelRasterizer.layout(for: design).fillSize / LabelDesign.dotsPerPoint
+    /// In points: the size with no point size set, and the largest size every label prints at.
+    private var sizes: (fit: Double, match: Double) {
+        let layout = LabelRasterizer.layout(for: design)
+        return (layout.fitSize / LabelDesign.dotsPerPoint, layout.matchSize / LabelDesign.dotsPerPoint)
     }
 
     /// Shows the size in points either way, so a label sized to fit can be matched on the next one.
-    /// The first step down from Fit lands on the whole size just below it.
+    /// The first step down from Fit lands on the largest whole size every label prints at.
     private var sizeRow: some View {
-        let fill = fillPoints
-        let shown = design.pointSize ?? fill.rounded()
-        let largest = max(4, fill.rounded(.down))
+        let (fit, match) = sizes
+        let shown = design.pointSize ?? fit.rounded()
+        let largest = max(4, min(fit, match).rounded(.down))
         let below = design.pointSize.map { min($0, largest + 1) - 1 }
             ?? (shown > largest ? largest : largest - 1)
         let above = design.pointSize.flatMap { $0 < largest ? $0 + 1 : nil }
