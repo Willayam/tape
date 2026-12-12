@@ -33,7 +33,7 @@ Tape needs macOS 26 or later.
 
 On a Mac, turn the printer on, open System Settings › Bluetooth and connect to the PT-P300BT. Tape finds it from there. The printer menu at the top of each label shows the connection.
 
-On an iPhone, turn the printer on, tap the printer button at the top of a label, and choose Pair printer.
+On an iPhone, turn the printer on, open Settings › Bluetooth and tap PT-P300BT. If it asks for a PIN, enter 0000. Tape connects when you go back to it, and the top of the screen says whether it is connected. The printer talks to one device at a time, so if the phone cannot find it, quit Tape on the Mac and turn the printer off and on.
 
 ## Build it yourself
 
