@@ -12,7 +12,8 @@ A label maker app for the Brother PT-P300BT (the P-touch Cube), for Mac and iPho
 - Add a QR code for a web address or short text. It fills the 9 mm the printer can reach, and the app picks the smallest code that holds the text, because bigger squares scan more reliably. Codes up to 29 squares across, about 50 characters, scanned with a phone from 12 mm tape.
 - Search about 10,000 icons by keyword: SF Symbols, Phosphor, and 46 clothing icons such as boxers, sweaters, scarves and mittens.
 - Preview the exact black-and-white image the printer receives, on the colour of the tape you have loaded.
-- Lines are set as one block that fills the 9 mm the printer can reach, so text comes out as big as the tape allows and nothing gets cut off. Fit makes each label as big as its own letters allow. Type a point size to print labels at exactly the same size. The editor tells you the largest size each label fits, and the list shows every label's size so you can check they match.
+- To match labels, choose the same font and weight and enter the same point size on each. Tape keeps that size when you edit the text. If it won't fit, Tape disables Print and offers a smaller fixed size. Use that size on both labels.
+- Choose Fit to make each label as large as its own letters allow. The size can change when you edit the text.
 - Print labels back to back with Save Tape Between Labels in the printer menu, so the printer doesn't feed 25 mm of blank tape after each one.
 - Choose from five fonts and five weights, plus plain, outlined or white-on-black styles, a fixed length and the space at each end.
 - See the printer's tape width and colour, battery level and errors in plain words.

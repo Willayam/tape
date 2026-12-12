@@ -3,6 +3,7 @@ import SwiftUI
 /// The label as it will come out of the printer, on a picture of the loaded tape.
 struct TapePreview: View {
     let design: LabelDesign
+    let bitmap: LabelBitmap
     var status: PrinterStatus?
     var maxScale: CGFloat = 3
     var showsCaption = true
@@ -11,7 +12,6 @@ struct TapePreview: View {
     var alignment: HorizontalAlignment = .center
 
     var body: some View {
-        let bitmap = LabelRasterizer.bitmap(for: design)
         let tapeDots = (design.tape.millimeters * LabelDesign.dotsPerMM).rounded()
         let loaded = status?.hasTape == true && status?.tape == design.tape
         let background = (loaded ? status?.backgroundRGB : nil) ?? PrinterStatus.RGB(r: 250, g: 250, b: 248)

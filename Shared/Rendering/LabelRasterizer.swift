@@ -34,18 +34,20 @@ struct LabelBitmap: Equatable {
 enum LabelRasterizer {
     private static var cache: [LabelDesign: LabelBitmap] = [:]
 
-    static func bitmap(for design: LabelDesign) -> LabelBitmap {
+    static func bitmap(for design: LabelDesign) -> LabelBitmap? {
         let key = design.renderKey
         if let hit = cache[key] { return hit }
-        let bitmap = render(design)
+        let layout = layout(for: design)
+        guard layout.fits else { return nil }
+        let bitmap = render(design, layout: layout)
         if cache.count > 300 { cache.removeAll() }
         cache[key] = bitmap
         return bitmap
     }
 
-    private static func render(_ design: LabelDesign) -> LabelBitmap {
+    private static func render(_ design: LabelDesign, layout: LabelCanvas.Layout) -> LabelBitmap {
         let height = design.tape.printableDots
-        let renderer = ImageRenderer(content: LabelCanvas(design: design, layout: layout(for: design)))
+        let renderer = ImageRenderer(content: LabelCanvas(design: design, layout: layout))
         renderer.scale = 1
         guard let image = renderer.cgImage, image.width > 0 else {
             return LabelBitmap(width: 1, height: height, ink: Array(repeating: false, count: height))
@@ -53,9 +55,6 @@ enum LabelRasterizer {
         return LabelBitmap(width: image.width, height: height, ink: threshold(image, height: height))
     }
 
-    /// Sets the lines as one block whose ink fills the band edge to edge, each row as close to the
-    /// next as its own letters permit. Fit is the largest size this text allows. A set point size
-    /// prints exactly, unless it is bigger than Fit, so it is capped there instead of being cut off.
     static func layout(for design: LabelDesign) -> LabelCanvas.Layout {
         let slots = LabelCanvas.Slots(design)
         guard !slots.lines.isEmpty else {
@@ -68,8 +67,15 @@ enum LabelRasterizer {
             Block(inks: slots.lines.map { ink(of: $0, design: design, fontSize: size) }, gap: slots.gap)
         }
         let fit = largestSize(room: room, block: block)
-        let fontSize = design.pointSize.map { min($0 * LabelDesign.dotsPerPoint, fit) } ?? fit
-        let centers = block(fontSize).centers(fontSize: fontSize, middle: slots.height / 2)
+        let fontSize = design.pointSize.map { $0 * LabelDesign.dotsPerPoint } ?? fit
+        if let size = design.pointSize, !LabelDesign.pointSizeRange.contains(size) || fontSize > fit {
+            return LabelCanvas.Layout(fontSize: fontSize, fitSize: fit, offsets: [], fits: false)
+        }
+        let descent = design.pointSize != nil && slots.lines.count > 1
+            ? ink(of: [.text("g")], design: design, fontSize: fontSize).bottom
+            : nil
+        let centers = block(fontSize).centers(fontSize: fontSize, middle: slots.height / 2,
+                                              room: room, reservingDescent: descent)
         return LabelCanvas.Layout(
             fontSize: fontSize,
             fitSize: fit,
@@ -121,10 +127,14 @@ enum LabelRasterizer {
             return low
         }
 
-        /// Where each line's layout box is centered so the block's ink is centered on `middle`.
-        func centers(fontSize: CGFloat, middle: CGFloat) -> [CGFloat] {
+        func centers(fontSize: CGFloat, middle: CGFloat, room: CGFloat, reservingDescent descent: CGFloat?) -> [CGFloat] {
             let ink = extent(fontSize: fontSize)
-            let first = middle - (ink.top + ink.bottom) / 2
+            var first = middle - (ink.top + ink.bottom) / 2
+            if let descent, let last = inks.last {
+                let missingDescent = max(0, descent - last.bottom) * fontSize / referenceSize
+                let spareHeight = max(0, room - (ink.bottom - ink.top))
+                first -= min(missingDescent, spareHeight) / 2
+            }
             return offsets(fontSize: fontSize).map { first + $0 }
         }
     }
