@@ -13,6 +13,17 @@ struct LabelCanvas: View {
         var fitSize: CGFloat
         /// Moves each non-blank line from the middle of its slot to where the block layout puts it.
         var offsets: [CGFloat]
+
+        var fits = true
+
+        var maxPointSize: Double {
+            (fitSize / LabelDesign.dotsPerPoint * 10).rounded(.down) / 10
+        }
+
+        var largestFixedSize: Double? {
+            let range = LabelDesign.pointSizeRange
+            return maxPointSize >= range.lowerBound ? min(maxPointSize, range.upperBound) : nil
+        }
     }
 
     /// How the printable band divides into one slot per line.

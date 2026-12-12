@@ -85,8 +85,8 @@ final class PrinterSession {
     }
 
     func print(_ design: LabelDesign) async {
-        guard !design.isEmpty else { return }
-        await send(LabelRasterizer.bitmap(for: design), tape: design.tape, chain: chainLabels)
+        guard !design.isEmpty, let bitmap = LabelRasterizer.bitmap(for: design) else { return }
+        await send(bitmap, tape: design.tape, chain: chainLabels)
     }
 
     /// Feeds the last chained label out to the cutter by printing a blank sliver without chaining.
