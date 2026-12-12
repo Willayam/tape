@@ -93,20 +93,28 @@ struct ContentView: View {
 private struct LabelRow: View {
     let design: LabelDesign
 
-    /// The size it prints at, so labels meant to match can be checked at a glance.
-    private var size: String {
-        let points = LabelRasterizer.layout(for: design).fontSize / LabelDesign.dotsPerPoint
-        let text = "\(points.formatted(.number.precision(.fractionLength(0...1)))) pt"
-        guard let set = design.pointSize else { return "Fit \(text)" }
-        return set > points + 0.05 ? "\(text), not \(set.formatted())" : text
+    private func details(for bitmap: LabelBitmap?) -> String {
+        let points = design.pointSize ?? LabelRasterizer.layout(for: design).maxPointSize
+        let size = "\(points.formatted()) pt"
+        let tape = "\(design.tape.title) tape"
+        guard let bitmap else { return "\(tape) · \(size) doesn't fit" }
+        let sizing = design.pointSize == nil ? "Fit \(size)" : size
+        return "\(tape) · \(sizing) · \(Int(bitmap.lengthMM.rounded())) mm long"
     }
 
     var body: some View {
+        let bitmap = LabelRasterizer.bitmap(for: design)
+        let subtitle = details(for: bitmap)
         VStack(alignment: .leading, spacing: 6) {
-            TapePreview(design: design, maxScale: 0.6, showsCaption: false, alignment: .leading)
-                .frame(height: 34)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Text("\(design.tape.title) tape · \(size) · \(Int(LabelRasterizer.bitmap(for: design).lengthMM.rounded())) mm long")
+            if let bitmap {
+                TapePreview(design: design, bitmap: bitmap, maxScale: 0.6, showsCaption: false, alignment: .leading)
+                    .frame(height: 34)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Text(design.title)
+                    .lineLimit(1)
+            }
+            Text(subtitle)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
@@ -114,5 +122,6 @@ private struct LabelRow: View {
         .padding(.vertical, 4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(design.title)
+        .accessibilityValue(subtitle)
     }
 }
