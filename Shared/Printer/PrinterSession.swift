@@ -71,6 +71,7 @@ final class PrinterSession {
         phase = .connecting
         do {
             status = try await connectAndQuery()
+            ConnectionLog.add("Connected to \(status?.modelName ?? "printer")")
             lastError = nil
             phase = .ready
         } catch {
@@ -193,6 +194,8 @@ final class PrinterSession {
     private func fail(_ error: Error) {
         let printerError = error as? PrinterError
         lastError = printerError
-        phase = .failed(printerError?.errorDescription ?? error.localizedDescription)
+        let message = printerError?.errorDescription ?? error.localizedDescription
+        ConnectionLog.add("Failed: \(message)")
+        phase = .failed(message)
     }
 }

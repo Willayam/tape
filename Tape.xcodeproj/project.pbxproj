@@ -14,6 +14,7 @@
 		1CD0D03388F767CAFD1D68D2 /* SymbolCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = E35B2A7BAE0686E62DBC2970 /* SymbolCatalog.swift */; };
 		21FF8A572C8559F8FFB2772B /* Phosphor-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 4C7A91843CCF13ADE1C6B604 /* Phosphor-LICENSE.txt */; };
 		29D631D001E6D0C6B855147F /* RFCOMMLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE981D13B93CD26FAA720892 /* RFCOMMLink.swift */; };
+		2FF97A34119409D8ED7EEB18 /* ConnectionLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFD80F2A3D410FD743E54BBC /* ConnectionLog.swift */; };
 		34608BC1D2C75906C093AC73 /* TapeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA57C910EC21F9F12747DF7D /* TapeApp.swift */; };
 		3A2CAD00748536CD02D8317E /* ByteLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 505F92A4D43C22BF7894CF60 /* ByteLink.swift */; };
 		3CF219D3E074FFA06C56ED24 /* symbols.json in Resources */ = {isa = PBXBuildFile; fileRef = 7E442FF971180C886E6113C3 /* symbols.json */; };
@@ -72,6 +73,7 @@
 		EBCEEFD3CD4C3FC3160F113B /* Phosphor-Fill.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Phosphor-Fill.ttf"; sourceTree = "<group>"; };
 		F1365C19247261B2E03B8960 /* QRCodeEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRCodeEditor.swift; sourceTree = "<group>"; };
 		F907832B9DCBD8605D7B7BFC /* LabelEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LabelEditorView.swift; sourceTree = "<group>"; };
+		FFD80F2A3D410FD743E54BBC /* ConnectionLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionLog.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -121,6 +123,7 @@
 			children = (
 				131FD2EC583A86E7C735188D /* AccessoryLink.swift */,
 				505F92A4D43C22BF7894CF60 /* ByteLink.swift */,
+				FFD80F2A3D410FD743E54BBC /* ConnectionLog.swift */,
 				71D417CE311C85D04FBD4256 /* PrinterSession.swift */,
 				524DDD0AF4C35A7B6D12DA61 /* PrinterStatus.swift */,
 				10E5902CE484C54690DD5C4F /* PTCBP.swift */,
@@ -282,6 +285,7 @@
 			files = (
 				BFD649105338F28E48D0AFA4 /* AccessoryLink.swift in Sources */,
 				3A2CAD00748536CD02D8317E /* ByteLink.swift in Sources */,
+				2FF97A34119409D8ED7EEB18 /* ConnectionLog.swift in Sources */,
 				0609CA8D9E8F317ECF75D086 /* ContentView.swift in Sources */,
 				934D29CC1B54A828B0FB093B /* FontIcons.swift in Sources */,
 				8EDCB9036E53E77510673FEC /* LabelCanvas.swift in Sources */,
@@ -342,7 +346,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -356,7 +360,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 0.3.1;
+				MARKETING_VERSION = 0.3.2;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -402,7 +406,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -422,7 +426,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 0.3.1;
+				MARKETING_VERSION = 0.3.2;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

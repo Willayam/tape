@@ -4,6 +4,7 @@ import SwiftUI
 /// and its menu explains why not and holds the few printer settings.
 struct PrinterStatusMenu: View {
     @Environment(PrinterSession.self) private var printer
+    @State private var showingProblem = false
 
     var body: some View {
         @Bindable var printer = printer
@@ -14,19 +15,13 @@ struct PrinterStatusMenu: View {
                 if let power = status.powerDescription { Text(power) }
                 ForEach(status.problems, id: \.self) { Text($0) }
             } else {
-                Text(notConnectedReason)
                 Button("Connect", systemImage: "arrow.clockwise") {
-                    Task { await printer.refresh() }
-                }
-                .disabled(printer.isBusy)
-                #if os(iOS)
-                Button("Pair Printer…", systemImage: "link") {
                     Task {
-                        await AccessoryLink.pair()
                         await printer.refresh()
+                        showingProblem = !printer.isConnected
                     }
                 }
-                #endif
+                .disabled(printer.isBusy)
             }
             Divider()
             Toggle("Save Tape Between Labels", systemImage: "rectangle.split.3x1", isOn: $printer.chainLabels)
@@ -37,6 +32,7 @@ struct PrinterStatusMenu: View {
                 .disabled(printer.isBusy)
             }
         } label: {
+            #if os(macOS)
             Label {
                 Text(summary)
             } icon: {
@@ -48,21 +44,30 @@ struct PrinterStatusMenu: View {
                             .offset(x: 3, y: 2)
                     }
             }
-            #if os(macOS)
             .labelStyle(.titleAndIcon)
+            #else
+            // An iPhone toolbar drops the text of a Label and keeps only its icon.
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(dotColor)
+                    .frame(width: 9, height: 9)
+                Text(summary)
+            }
+            .padding(.horizontal, 6)
             #endif
         }
         .fixedSize()
         .help("Printer status")
+        .alert("Not connected", isPresented: $showingProblem) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(notConnectedReason)
+        }
     }
 
     private var notConnectedReason: String {
         if case .failed(let message) = printer.phase { return message }
-        #if os(iOS)
-        return "Turn the printer on. Tape connects by itself."
-        #else
         return "Turn the printer on, then choose Connect."
-        #endif
     }
 
     private var summary: String {

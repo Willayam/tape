@@ -35,6 +35,11 @@ struct ContentView: View {
                     Button("New label", systemImage: "plus", action: newLabel)
                         .keyboardShortcut("n")
                 }
+                #if os(iOS)
+                ToolbarItem(placement: .topBarLeading) {
+                    PrinterStatusMenu()
+                }
+                #endif
             }
         } detail: {
             if let selection, let binding = binding(for: selection) {
