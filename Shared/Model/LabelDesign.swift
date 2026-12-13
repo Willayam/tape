@@ -127,7 +127,7 @@ struct LabelDesign: Codable, Hashable, Identifiable {
 
     static let dotsPerMM = 180.0 / 25.4
     static let dotsPerPoint = 180.0 / 72
-    static let minimumPointSize = 4.0
+    static let pointSizeRange = 4.0...72.0
 
     var title: String {
         let text = lines.map { line in

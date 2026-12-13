@@ -38,48 +38,104 @@ enum LabelRasterizer {
         let key = design.renderKey
         if let hit = cache[key] { return hit }
         let layout = LabelCanvas.Layout(design)
-        guard let rows = rows(for: design, layout: layout) else { return nil }
-        let bitmap = render(LabelCanvas(design: design, layout: layout, rows: rows))
+        let textImage: CGImage?
+        if design.textIsEmpty {
+            textImage = nil
+        } else {
+            guard let image = textBitmap(for: design, layout: layout)?.image(ink: (0, 0, 0)) else { return nil }
+            textImage = image
+        }
+        let bitmap = render(LabelCanvas(design: design, layout: layout, textImage: textImage))
         if cache.count > 300 { cache.removeAll() }
         cache[key] = bitmap
         return bitmap
     }
 
-    private static func rows(for design: LabelDesign, layout: LabelCanvas.Layout) -> [LabelCanvas.Row]? {
-        if design.textIsEmpty { return [] }
-        guard layout.pointSize >= LabelDesign.minimumPointSize, layout.pointSize <= layout.maxPointSize else { return nil }
+    private static func renderLine(_ line: LabelLine, design: LabelDesign, layout: LabelCanvas.Layout) -> LabelBitmap? {
+        let rowHeight = max(CGFloat(design.tape.printableDots), layout.fontSize.rounded(.up)) * 4
+        let text = LabelCanvas.text(for: line, fontSize: layout.fontSize, weight: design.weight)
+            .font(.system(size: layout.fontSize, weight: design.weight.weight, design: design.font.design))
+            .fontWidth(design.font.width)
+            .imageScale(.small)
+            .lineLimit(1)
+            .fixedSize()
+            .alignmentGuide(VerticalAlignment.center) { $0[.firstTextBaseline] }
+            .frame(minWidth: 1, minHeight: rowHeight, maxHeight: rowHeight)
+            .foregroundStyle(.black)
+            .environment(\.colorScheme, .light)
+        let renderer = ImageRenderer(content: text)
+        renderer.scale = 1
+        guard let image = renderer.cgImage else { return nil }
+        return LabelBitmap(width: image.width, height: image.height, ink: threshold(image, height: image.height))
+    }
+
+    private static func textBitmap(for design: LabelDesign, layout: LabelCanvas.Layout) -> LabelBitmap? {
+        guard LabelDesign.pointSizeRange.contains(layout.pointSize) else { return nil }
+        var rows: [LabelBitmap] = []
+        for line in design.lines {
+            guard let row = renderLine(line, design: design, layout: layout) else { return nil }
+            rows.append(row)
+        }
         let height = design.tape.printableDots
-        var availableTop = Int(layout.inset)
-        var rows: [LabelCanvas.Row] = []
-        for (index, line) in design.lines.enumerated() {
-            let text = LabelCanvas.text(for: line, fontSize: layout.fontSize, weight: design.weight)
-                .font(.system(size: layout.fontSize, weight: design.weight.weight, design: design.font.design))
-                .fontWidth(design.font.width)
-                .imageScale(.small)
-                .lineLimit(1)
-                .fixedSize()
-                .alignmentGuide(VerticalAlignment.center) { $0[.firstTextBaseline] }
-                .frame(minWidth: 1, minHeight: CGFloat(height * 4), maxHeight: CGFloat(height * 4))
-                .foregroundStyle(.black)
-                .environment(\.colorScheme, .light)
-            let renderer = ImageRenderer(content: text)
-            renderer.scale = 1
-            guard let image = renderer.cgImage else { return nil }
-            let ink = threshold(image, height: image.height)
-            let middle = image.height / 2
-            let ascent = ink.firstIndex(of: true).map { middle - $0 / image.width } ?? 0
-            let descent = ink.lastIndex(of: true).map { $0 / image.width + 1 - middle } ?? 0
-            let preferredBaseline = Int(layout.firstBaseline + CGFloat(index) * layout.pitch)
-            let baseline = max(preferredBaseline, availableTop + ascent)
-            rows.append(LabelCanvas.Row(image: image, ascent: ascent, descent: descent, baseline: baseline))
-            availableTop = baseline + descent + 1
+        let width = rows.map(\.width).max() ?? 0
+        let columns = rows.map { row in
+            let space = width - row.width
+            let x = switch design.alignment {
+            case .leading: 0
+            case .center: (space + 1) / 2
+            case .trailing: space
+            }
+            return inkColumns(row, x: x)
         }
-        var availableBottom = height - Int(layout.inset)
+
+        let inset = Int(layout.inset)
+        var bottom = Array(repeating: height - inset, count: width)
+        var lowestBaseline = Array(repeating: Int.max, count: rows.count)
         for i in rows.indices.reversed() {
-            rows[i].baseline = min(rows[i].baseline, availableBottom - rows[i].descent)
-            availableBottom = rows[i].baseline - rows[i].ascent - 1
+            for column in columns[i] {
+                lowestBaseline[i] = min(lowestBaseline[i], bottom[column.x] - column.bottom)
+            }
+            for column in columns[i] {
+                bottom[column.x] = lowestBaseline[i] + column.top
+            }
         }
-        return availableBottom + 1 >= Int(layout.inset) ? rows : nil
+
+        var ink = [Bool](repeating: false, count: width * height)
+        var top = Array(repeating: inset, count: width)
+        var preferredTop = inset
+        for i in rows.indices {
+            var preferred = Int(layout.firstBaseline + CGFloat(i) * layout.pitch)
+            for column in columns[i] {
+                guard top[column.x] - column.top <= lowestBaseline[i] else { return nil }
+                preferred = max(preferred, preferredTop - column.top)
+            }
+            let baseline = min(lowestBaseline[i], preferred)
+            for column in columns[i] {
+                top[column.x] = baseline + column.bottom
+                preferredTop = max(preferredTop, top[column.x] + 1)
+                for y in column.dots {
+                    ink[(baseline + y) * width + column.x] = true
+                }
+            }
+        }
+        return LabelBitmap(width: width, height: height, ink: ink)
+    }
+
+    private struct InkColumn {
+        let x: Int
+        let dots: [Int]
+        var top: Int { dots[0] }
+        var bottom: Int { dots[dots.count - 1] + 1 }
+    }
+
+    private static func inkColumns(_ row: LabelBitmap, x offset: Int) -> [InkColumn] {
+        var dots = [[Int]](repeating: [], count: row.width)
+        for i in row.ink.indices where row.ink[i] {
+            dots[i % row.width].append(i / row.width - row.height / 2)
+        }
+        return dots.indices.compactMap { x in
+            dots[x].isEmpty ? nil : InkColumn(x: offset + x, dots: dots[x])
+        }
     }
 
     private static func render(_ canvas: LabelCanvas) -> LabelBitmap {

@@ -9,8 +9,8 @@ configFiles:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.3.4"
-    CURRENT_PROJECT_VERSION: "9"
+    MARKETING_VERSION: "0.3.5"
+    CURRENT_PROJECT_VERSION: "10"
 targets:
   Tape:
     type: application

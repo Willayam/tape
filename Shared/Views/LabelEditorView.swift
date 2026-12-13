@@ -194,19 +194,21 @@ struct LabelEditorView: View {
         #else
         let maxScale: CGFloat = 3
         #endif
+        let range = LabelDesign.pointSizeRange
         return Group {
             if let bitmap {
                 TapePreview(design: design, bitmap: bitmap, status: printer.status, maxScale: maxScale,
                             leaderMM: printer.leaderPerLabelMM)
+            } else if !range.contains(layout.pointSize) {
+                Text("Choose a size from \(range.lowerBound.formatted()) to \(range.upperBound.formatted()) pt.")
+                    .font(.subheadline)
             } else {
                 VStack(spacing: 8) {
+                    Label("At \(layout.pointSize.formatted()) pt, letters would overlap or get cut off.",
+                          systemImage: "exclamationmark.triangle")
                     if let size = correction(for: layout) {
-                        Label("\(layout.pointSize.formatted()) pt doesn't fit on \(design.tape.title) tape.",
-                              systemImage: "exclamationmark.triangle")
                         Button("Use \(size.formatted()) pt") { design.pointSize = size }
                             .buttonStyle(.bordered)
-                    } else {
-                        Text("These letters need more room. Choose a smaller size or remove a line.")
                     }
                 }
                 .font(.subheadline)
@@ -217,9 +219,8 @@ struct LabelEditorView: View {
     }
 
     private func correction(for layout: LabelCanvas.Layout) -> Double? {
-        let minimum = LabelDesign.minimumPointSize
-        let size = max(minimum, min(layout.pointSize, layout.maxPointSize))
-        guard size != layout.pointSize, size <= layout.maxPointSize else { return nil }
+        let size = layout.defaultPointSize
+        guard size < layout.pointSize, LabelDesign.pointSizeRange.contains(size) else { return nil }
         var label = design
         label.pointSize = size
         return LabelRasterizer.bitmap(for: label) == nil ? nil : size
@@ -236,13 +237,10 @@ struct LabelEditorView: View {
 
     private func sizeRow(layout: LabelCanvas.Layout) -> some View {
         let shown = layout.pointSize
-        let minimum = LabelDesign.minimumPointSize
-        let maximum = layout.maxPointSize
+        let minimum = LabelDesign.pointSizeRange.lowerBound
+        let maximum = LabelDesign.pointSizeRange.upperBound
         return HStack {
             Text("Size")
-            Text("Max \(maximum.formatted()) pt")
-                .font(.caption)
-                .foregroundStyle(.secondary)
             Spacer()
             TextField("Size", text: Binding(
                 get: { sizeEntry ?? shown.formatted(.number.grouping(.never)) },
@@ -265,12 +263,12 @@ struct LabelEditorView: View {
                 .foregroundStyle(.secondary)
             Stepper(
                 "Size",
-                onIncrement: maximum >= minimum && shown < maximum ? {
+                onIncrement: shown < maximum ? {
                     sizeEntry = nil
                     editingSize = false
                     design.pointSize = min(maximum, max(minimum, shown.rounded(.down) + 1))
                 } : nil,
-                onDecrement: maximum >= minimum && shown > minimum ? {
+                onDecrement: shown > minimum ? {
                     sizeEntry = nil
                     editingSize = false
                     design.pointSize = min(maximum, shown.rounded(.up) - 1)

@@ -55,8 +55,8 @@ final class LabelStore {
         return zip(labels, legacy).map { label, old in
             guard label.pointSize == nil, let scale = old.textScale, scale < 1 else { return label }
             var copy = label
-            let maximum = LabelCanvas.Layout(label).maxPointSize
-            copy.pointSize = (maximum * max(scale, 0.3)).rounded()
+            let fullSize = LabelCanvas.Layout(label).defaultPointSize
+            copy.pointSize = (fullSize * max(scale, 0.3)).rounded()
             return copy
         }
     }

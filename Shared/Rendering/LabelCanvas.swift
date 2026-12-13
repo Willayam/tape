@@ -5,12 +5,12 @@ import SwiftUI
 struct LabelCanvas: View {
     let design: LabelDesign
     let layout: Layout
-    let rows: [Row]
+    let textImage: CGImage?
 
     struct Layout {
         let inset: CGFloat
         let lineHeight: CGFloat
-        let maxPointSize: Double
+        let defaultPointSize: Double
         let pointSize: Double
         let firstBaseline: CGFloat
         let pitch: CGFloat
@@ -28,9 +28,9 @@ struct LabelCanvas: View {
             let gap = max(1, (height * 0.03).rounded())
             let capitalRows = font.capHeight * count
             let heightPerPoint = max(font.ascender, capitalRows) - font.descender
-            let maximum = (available - gap * (count - 1)) / heightPerPoint
-            maxPointSize = (maximum * 10).rounded(.down) / 10
-            pointSize = design.pointSize ?? maxPointSize
+            let points = (available - gap * (count - 1)) / heightPerPoint
+            defaultPointSize = (points * 10).rounded(.down) / 10
+            pointSize = design.pointSize ?? defaultPointSize
 
             let capHeight = font.capHeight * pointSize
             pitch = capHeight.rounded(.up) + gap
@@ -39,20 +39,13 @@ struct LabelCanvas: View {
         }
     }
 
-    struct Row {
-        let image: CGImage
-        let ascent: Int
-        let descent: Int
-        var baseline: Int
-    }
-
     var body: some View {
         let height = CGFloat(design.tape.printableDots)
         let framed = design.style != .plain
         let endPadding = (design.endPaddingMM * LabelDesign.dotsPerMM).rounded()
         let padding = endPadding + (framed ? layout.inset + layout.lineHeight * 0.3 : 0)
         let qr = design.qrCode.flatMap(QRCode.make)
-        let hasText = !design.textIsEmpty
+        let hasText = textImage != nil
         let side = Int(height)
         // Four squares of white between the code and the text, the quiet zone QR readers expect.
         let quietZone = qr.map { (CGFloat(side) * 4 / CGFloat($0.modules)).rounded(.up) } ?? 0
@@ -70,13 +63,11 @@ struct LabelCanvas: View {
                     .padding(.trailing, qrTrailing)
             }
             if hasText || qr == nil {
-                ZStack(alignment: Alignment(horizontal: design.alignment.horizontal, vertical: .center)) {
-                    ForEach(rows.indices, id: \.self) { index in
-                        let row = rows[index]
-                        Image(decorative: row.image, scale: 1)
+                ZStack {
+                    if let textImage {
+                        Image(decorative: textImage, scale: 1)
                             .renderingMode(.template)
                             .interpolation(.none)
-                            .offset(y: CGFloat(row.baseline) - height / 2)
                     }
                 }
                 .padding(.leading, qr != nil && !framed ? quietZone : padding)
