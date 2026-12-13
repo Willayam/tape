@@ -9,6 +9,8 @@ struct LabelEditorView: View {
     @State private var printRequested = false
     @State private var printError: String?
     @State private var editing = false
+    @State private var sizeEntry: String?
+    @FocusState private var editingSize: Bool
     @State private var showingQRCode = false
 
     private var maxLines: Int {
@@ -19,17 +21,14 @@ struct LabelEditorView: View {
         }
     }
 
-    private var usedLines: Int {
-        design.lines.filter { !LabelCanvas.isBlank($0) }.count
-    }
-
     var body: some View {
+        let layout = LabelCanvas.Layout(design)
         let bitmap = LabelRasterizer.bitmap(for: design)
-        let canPrint = !design.isEmpty && bitmap != nil
+        let canPrint = !design.isEmpty && bitmap != nil && !editingSize
         Form {
             #if os(macOS)
             Section {
-                preview(bitmap: bitmap)
+                preview(bitmap: bitmap, layout: layout)
                     .padding(.vertical, 16)
             }
             #endif
@@ -87,7 +86,7 @@ struct LabelEditorView: View {
                     Picker("Look", selection: $design.style) {
                         ForEach(LabelStyle.allCases) { Text($0.title).tag($0) }
                     }
-                    if usedLines > 1 || design.fixedLengthMM != nil {
+                    if design.lines.count > 1 || design.fixedLengthMM != nil {
                         Picker("Alignment", selection: $design.alignment) {
                             ForEach(LabelAlignment.allCases) {
                                 Label($0.rawValue.capitalized, systemImage: $0.symbol).labelStyle(.iconOnly).tag($0)
@@ -98,11 +97,9 @@ struct LabelEditorView: View {
                 }
                 .labelsHidden()
                 .pickerStyle(.segmented)
-                sizeRow
+                sizeRow(layout: layout)
             } header: {
                 Text("Style")
-            } footer: {
-                sizeNote
             }
 
             Section("Tape") {
@@ -126,7 +123,7 @@ struct LabelEditorView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top, spacing: 0) {
-            preview(bitmap: bitmap)
+            preview(bitmap: bitmap, layout: layout)
                 .padding(.horizontal)
                 .padding(.vertical, 10)
                 .background(Color(.systemGroupedBackground))
@@ -191,7 +188,7 @@ struct LabelEditorView: View {
         }
     }
 
-    private func preview(bitmap: LabelBitmap?) -> some View {
+    private func preview(bitmap: LabelBitmap?, layout: LabelCanvas.Layout) -> some View {
         #if os(iOS)
         let maxScale: CGFloat = 1.2
         #else
@@ -201,19 +198,15 @@ struct LabelEditorView: View {
             if let bitmap {
                 TapePreview(design: design, bitmap: bitmap, status: printer.status, maxScale: maxScale,
                             leaderMM: printer.leaderPerLabelMM)
-            } else if let size = design.pointSize {
+            } else {
                 VStack(spacing: 8) {
-                    if LabelDesign.pointSizeRange.contains(size) {
-                        Label("\(size.formatted()) pt doesn't fit on \(design.tape.title) tape.",
+                    if let size = correction(for: layout) {
+                        Label("\(layout.pointSize.formatted()) pt doesn't fit on \(design.tape.title) tape.",
                               systemImage: "exclamationmark.triangle")
+                        Button("Use \(size.formatted()) pt") { design.pointSize = size }
+                            .buttonStyle(.bordered)
                     } else {
-                        Label("Enter a size between 4 and 72 pt.", systemImage: "exclamationmark.triangle")
-                    }
-                    if let largest = LabelRasterizer.layout(for: design).largestFixedSize {
-                        Button("Use \(largest.formatted()) pt") {
-                            design.pointSize = largest
-                        }
-                        .buttonStyle(.bordered)
+                        Text("These letters need more room. Choose a smaller size or remove a line.")
                     }
                 }
                 .font(.subheadline)
@@ -223,66 +216,69 @@ struct LabelEditorView: View {
         .animation(.snappy(duration: 0.2), value: design.renderKey)
     }
 
-    private var sizeRow: some View {
-        let shown = design.pointSize ?? LabelRasterizer.layout(for: design).maxPointSize
-        let range = LabelDesign.pointSizeRange
+    private func correction(for layout: LabelCanvas.Layout) -> Double? {
+        let minimum = LabelDesign.minimumPointSize
+        let size = max(minimum, min(layout.pointSize, layout.maxPointSize))
+        guard size != layout.pointSize, size <= layout.maxPointSize else { return nil }
+        var label = design
+        label.pointSize = size
+        return LabelRasterizer.bitmap(for: label) == nil ? nil : size
+    }
+
+    private func commitSize() {
+        guard let entry = sizeEntry else { return }
+        sizeEntry = nil
+        let normalized = entry.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        if let size = Double(normalized), size.isFinite {
+            design.pointSize = size
+        }
+    }
+
+    private func sizeRow(layout: LabelCanvas.Layout) -> some View {
+        let shown = layout.pointSize
+        let minimum = LabelDesign.minimumPointSize
+        let maximum = layout.maxPointSize
         return HStack {
             Text("Size")
+            Text("Max \(maximum.formatted()) pt")
+                .font(.caption)
+                .foregroundStyle(.secondary)
             Spacer()
-            fitButton
-            TextField("Size", value: Binding(
-                get: { design.pointSize },
-                set: { if let value = $0, value.isFinite { design.pointSize = value } }
-            ), format: .number.grouping(.never), prompt: Text(shown.formatted()))
+            TextField("Size", text: Binding(
+                get: { sizeEntry ?? shown.formatted(.number.grouping(.never)) },
+                set: { sizeEntry = $0 }
+            ))
+            .focused($editingSize)
+            .onSubmit { editingSize = false }
+            .onChange(of: editingSize) { _, focused in
+                if !focused { commitSize() }
+            }
             .labelsHidden()
             .textFieldStyle(.roundedBorder)
             .multilineTextAlignment(.trailing)
             .frame(width: 52)
             #if os(iOS)
-            .keyboardType(.decimalPad)
+            .keyboardType(.numbersAndPunctuation)
+            .submitLabel(.done)
             #endif
             Text("pt")
                 .foregroundStyle(.secondary)
             Stepper(
                 "Size",
-                onIncrement: shown < range.upperBound ? { design.pointSize = shown.rounded(.down) + 1 } : nil,
-                onDecrement: shown > range.lowerBound ? { design.pointSize = shown.rounded(.up) - 1 } : nil
+                onIncrement: maximum >= minimum && shown < maximum ? {
+                    sizeEntry = nil
+                    editingSize = false
+                    design.pointSize = min(maximum, max(minimum, shown.rounded(.down) + 1))
+                } : nil,
+                onDecrement: maximum >= minimum && shown > minimum ? {
+                    sizeEntry = nil
+                    editingSize = false
+                    design.pointSize = min(maximum, shown.rounded(.up) - 1)
+                } : nil
             )
             .labelsHidden()
         }
         .monospacedDigit()
-    }
-
-    @ViewBuilder
-    private var fitButton: some View {
-        let button = Button("Fit") { design.pointSize = nil }
-            .controlSize(.small)
-            .help("Make this label as big as the tape allows")
-        if design.pointSize == nil {
-            button.buttonStyle(.borderedProminent)
-        } else {
-            button.buttonStyle(.bordered)
-        }
-    }
-
-    @ViewBuilder
-    private var sizeNote: some View {
-        let layout = LabelRasterizer.layout(for: design)
-        if design.textIsEmpty {
-            Text("A fixed size stays the same when you change the text.")
-        } else if let size = design.pointSize, let largest = layout.largestFixedSize {
-            if layout.fits {
-                Text("Prints at exactly \(size.formatted()) pt. This label fits up to \(largest.formatted()) pt.")
-            } else {
-                Text("Choose 4 to \(largest.formatted()) pt, or use Fit.")
-                    .foregroundStyle(.red)
-            }
-        } else if !layout.fits {
-            Text("Use Fit or remove a line.")
-                .foregroundStyle(.red)
-        } else {
-            Text("Fit adjusts the size for each label. Enter a size to keep it the same.")
-        }
     }
 
     @ViewBuilder
@@ -396,7 +392,7 @@ struct LabelEditorView: View {
     private func tapeMismatchAction(for loaded: TapeWidth) -> some View {
         var retry = design
         retry.tape = loaded
-        let canRetry = !retry.isEmpty && LabelRasterizer.layout(for: retry).fits
+        let canRetry = !retry.isEmpty && LabelRasterizer.bitmap(for: retry) != nil
         return Button(canRetry ? "Print on \(loaded.title)" : "Switch to \(loaded.title)") {
             design.tape = loaded
             if canRetry { startPrint() }

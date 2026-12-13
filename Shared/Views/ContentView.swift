@@ -94,12 +94,11 @@ private struct LabelRow: View {
     let design: LabelDesign
 
     private func details(for bitmap: LabelBitmap?) -> String {
-        let points = design.pointSize ?? LabelRasterizer.layout(for: design).maxPointSize
-        let size = "\(points.formatted()) pt"
+        let points = LabelCanvas.Layout(design).pointSize
+        let size = "\(points.formatted(.number.grouping(.never))) pt"
         let tape = "\(design.tape.title) tape"
         guard let bitmap else { return "\(tape) · \(size) doesn't fit" }
-        let sizing = design.pointSize == nil ? "Fit \(size)" : size
-        return "\(tape) · \(sizing) · \(Int(bitmap.lengthMM.rounded())) mm long"
+        return "\(tape) · \(size) · \(Int(bitmap.lengthMM.rounded())) mm long"
     }
 
     var body: some View {

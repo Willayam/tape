@@ -119,7 +119,6 @@ struct LabelDesign: Codable, Hashable, Identifiable {
     var style: LabelStyle = .plain
     var alignment: LabelAlignment = .center
     var tape: TapeWidth = .mm12
-    /// An exact size in typographic points (1/72 inch), or nil for Fit.
     var pointSize: Double?
     var endPaddingMM: Double = 2
     var fixedLengthMM: Double?
@@ -128,7 +127,7 @@ struct LabelDesign: Codable, Hashable, Identifiable {
 
     static let dotsPerMM = 180.0 / 25.4
     static let dotsPerPoint = 180.0 / 72
-    static let pointSizeRange = 4.0...72.0
+    static let minimumPointSize = 4.0
 
     var title: String {
         let text = lines.map { line in

@@ -37,145 +37,59 @@ enum LabelRasterizer {
     static func bitmap(for design: LabelDesign) -> LabelBitmap? {
         let key = design.renderKey
         if let hit = cache[key] { return hit }
-        let layout = layout(for: design)
-        guard layout.fits else { return nil }
-        let bitmap = render(design, layout: layout)
+        let layout = LabelCanvas.Layout(design)
+        guard let rows = rows(for: design, layout: layout) else { return nil }
+        let bitmap = render(LabelCanvas(design: design, layout: layout, rows: rows))
         if cache.count > 300 { cache.removeAll() }
         cache[key] = bitmap
         return bitmap
     }
 
-    private static func render(_ design: LabelDesign, layout: LabelCanvas.Layout) -> LabelBitmap {
+    private static func rows(for design: LabelDesign, layout: LabelCanvas.Layout) -> [LabelCanvas.Row]? {
+        if design.textIsEmpty { return [] }
+        guard layout.pointSize >= LabelDesign.minimumPointSize, layout.pointSize <= layout.maxPointSize else { return nil }
         let height = design.tape.printableDots
-        let renderer = ImageRenderer(content: LabelCanvas(design: design, layout: layout))
+        var availableTop = Int(layout.inset)
+        var rows: [LabelCanvas.Row] = []
+        for (index, line) in design.lines.enumerated() {
+            let text = LabelCanvas.text(for: line, fontSize: layout.fontSize, weight: design.weight)
+                .font(.system(size: layout.fontSize, weight: design.weight.weight, design: design.font.design))
+                .fontWidth(design.font.width)
+                .imageScale(.small)
+                .lineLimit(1)
+                .fixedSize()
+                .alignmentGuide(VerticalAlignment.center) { $0[.firstTextBaseline] }
+                .frame(minWidth: 1, minHeight: CGFloat(height * 4), maxHeight: CGFloat(height * 4))
+                .foregroundStyle(.black)
+                .environment(\.colorScheme, .light)
+            let renderer = ImageRenderer(content: text)
+            renderer.scale = 1
+            guard let image = renderer.cgImage else { return nil }
+            let ink = threshold(image, height: image.height)
+            let middle = image.height / 2
+            let ascent = ink.firstIndex(of: true).map { middle - $0 / image.width } ?? 0
+            let descent = ink.lastIndex(of: true).map { $0 / image.width + 1 - middle } ?? 0
+            let preferredBaseline = Int(layout.firstBaseline + CGFloat(index) * layout.pitch)
+            let baseline = max(preferredBaseline, availableTop + ascent)
+            rows.append(LabelCanvas.Row(image: image, ascent: ascent, descent: descent, baseline: baseline))
+            availableTop = baseline + descent + 1
+        }
+        var availableBottom = height - Int(layout.inset)
+        for i in rows.indices.reversed() {
+            rows[i].baseline = min(rows[i].baseline, availableBottom - rows[i].descent)
+            availableBottom = rows[i].baseline - rows[i].ascent - 1
+        }
+        return availableBottom + 1 >= Int(layout.inset) ? rows : nil
+    }
+
+    private static func render(_ canvas: LabelCanvas) -> LabelBitmap {
+        let height = canvas.design.tape.printableDots
+        let renderer = ImageRenderer(content: canvas)
         renderer.scale = 1
         guard let image = renderer.cgImage, image.width > 0 else {
             return LabelBitmap(width: 1, height: height, ink: Array(repeating: false, count: height))
         }
         return LabelBitmap(width: image.width, height: height, ink: threshold(image, height: height))
-    }
-
-    static func layout(for design: LabelDesign) -> LabelCanvas.Layout {
-        let slots = LabelCanvas.Slots(design)
-        guard !slots.lines.isEmpty else {
-            let size = slots.lineHeight * 0.8
-            return LabelCanvas.Layout(fontSize: size, fitSize: size, offsets: [])
-        }
-        // One dot of clearance at each edge absorbs the renderer snapping lines to whole dots.
-        let room = slots.height - slots.inset * 2 - 2
-        let block = { (size: CGFloat) in
-            Block(inks: slots.lines.map { ink(of: $0, design: design, fontSize: size) }, gap: slots.gap)
-        }
-        let fit = largestSize(room: room, block: block)
-        let fontSize = design.pointSize.map { $0 * LabelDesign.dotsPerPoint } ?? fit
-        if let size = design.pointSize, !LabelDesign.pointSizeRange.contains(size) || fontSize > fit {
-            return LabelCanvas.Layout(fontSize: fontSize, fitSize: fit, offsets: [], fits: false)
-        }
-        let descent = design.pointSize != nil && slots.lines.count > 1
-            ? ink(of: [.text("g")], design: design, fontSize: fontSize).bottom
-            : nil
-        let centers = block(fontSize).centers(fontSize: fontSize, middle: slots.height / 2,
-                                              room: room, reservingDescent: descent)
-        return LabelCanvas.Layout(
-            fontSize: fontSize,
-            fitSize: fit,
-            offsets: centers.indices.map { centers[$0] - slots.center(of: $0) }
-        )
-    }
-
-    /// Some fonts, such as New York, change shape with size, so each estimate is measured again
-    /// at the size it gave. Three rounds settle within a fraction of a dot.
-    private static func largestSize(room: CGFloat, block: (CGFloat) -> Block) -> CGFloat {
-        var size = referenceSize
-        for _ in 0..<3 { size = block(size).largestSize(room: room) }
-        return size
-    }
-
-    /// Lines stacked so the bottom of one row's ink sits `gap` above the top of the next,
-    /// so "Svart" over "Peppar" keeps no room for tails that aren't there.
-    private struct Block {
-        let inks: [Ink]
-        let gap: CGFloat
-
-        /// The middle of each line's layout box, relative to the first.
-        func offsets(fontSize: CGFloat) -> [CGFloat] {
-            let scale = fontSize / referenceSize
-            var result: [CGFloat] = [0]
-            for i in inks.indices.dropFirst() {
-                result.append(result[i - 1] + (inks[i - 1].bottom - inks[i].top) * scale + gap)
-            }
-            return result
-        }
-
-        /// Top and bottom of all the ink, relative to the middle of the first line.
-        func extent(fontSize: CGFloat) -> (top: CGFloat, bottom: CGFloat) {
-            let scale = fontSize / referenceSize
-            let offsets = offsets(fontSize: fontSize)
-            let tops = inks.indices.map { offsets[$0] + inks[$0].top * scale }
-            let bottoms = inks.indices.map { offsets[$0] + inks[$0].bottom * scale }
-            return (tops.min()!, bottoms.max()!)
-        }
-
-        /// The ink grows with the font size, so a bisection finds the largest size that fits.
-        func largestSize(room: CGFloat) -> CGFloat {
-            var low: CGFloat = 0, high: CGFloat = 400
-            for _ in 0..<40 {
-                let size = (low + high) / 2
-                let ink = extent(fontSize: size)
-                if ink.bottom - ink.top <= room { low = size } else { high = size }
-            }
-            return low
-        }
-
-        func centers(fontSize: CGFloat, middle: CGFloat, room: CGFloat, reservingDescent descent: CGFloat?) -> [CGFloat] {
-            let ink = extent(fontSize: fontSize)
-            var first = middle - (ink.top + ink.bottom) / 2
-            if let descent, let last = inks.last {
-                let missingDescent = max(0, descent - last.bottom) * fontSize / referenceSize
-                let spareHeight = max(0, room - (ink.bottom - ink.top))
-                first -= min(missingDescent, spareHeight) / 2
-            }
-            return offsets(fontSize: fontSize).map { first + $0 }
-        }
-    }
-
-    private struct Ink {
-        /// Top and bottom of the drawn pixels, scaled to `referenceSize`, relative to the middle of the line's layout box.
-        let top: CGFloat
-        let bottom: CGFloat
-
-        var height: CGFloat { bottom - top }
-    }
-
-    nonisolated private static let referenceSize: CGFloat = 200
-    private static var inkCache: [String: Ink] = [:]
-
-    /// Renders a line at `fontSize`, magnified to `referenceSize`, and finds the rows that hold ink.
-    /// The result is in pixels of that magnified image, so it scales linearly to sizes near `fontSize`.
-    private static func ink(of line: LabelLine, design: LabelDesign, fontSize: CGFloat) -> Ink {
-        let size = max(1, (fontSize * 4).rounded() / 4)
-        let key = "\(line)|\(design.font.rawValue)|\(design.weight.rawValue)|\(size)"
-        if let hit = inkCache[key] { return hit }
-        let renderer = ImageRenderer(content:
-            LabelCanvas.line(line, design: design, fontSize: size)
-                .padding(size / 2)
-                .foregroundStyle(.black)
-                .environment(\.colorScheme, .light)
-        )
-        renderer.scale = referenceSize / size
-        var result = Ink(top: -referenceSize * 0.6, bottom: referenceSize * 0.6)
-        if let image = renderer.cgImage {
-            let rows = threshold(image, height: image.height)
-            let width = image.width
-            let inked = (0..<image.height).filter { y in rows[(y * width)..<((y + 1) * width)].contains(true) }
-            if let top = inked.first, let bottom = inked.last {
-                let middle = CGFloat(image.height) / 2
-                result = Ink(top: CGFloat(top) - middle, bottom: CGFloat(bottom + 1) - middle)
-            }
-        }
-        if inkCache.count > 500 { inkCache.removeAll() }
-        inkCache[key] = result
-        return result
     }
 
     /// Flattens the image onto white and marks pixels darker than mid-gray as ink.

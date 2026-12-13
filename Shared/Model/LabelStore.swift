@@ -49,15 +49,14 @@ final class LabelStore {
     }
 
     /// Labels saved before point sizes stored their size as a fraction of the size that fills the tape.
-    /// Converts a fraction below 1 to the whole point size it printed at.
     private static func migrateTextScale(_ labels: [LabelDesign], from data: Data) -> [LabelDesign] {
         guard let legacy = try? JSONDecoder().decode([LegacySize].self, from: data), legacy.count == labels.count
         else { return labels }
         return zip(labels, legacy).map { label, old in
             guard label.pointSize == nil, let scale = old.textScale, scale < 1 else { return label }
             var copy = label
-            let fill = LabelRasterizer.layout(for: label).fitSize
-            copy.pointSize = (fill * max(scale, 0.3) / LabelDesign.dotsPerPoint).rounded()
+            let maximum = LabelCanvas.Layout(label).maxPointSize
+            copy.pointSize = (maximum * max(scale, 0.3)).rounded()
             return copy
         }
     }
@@ -80,6 +79,6 @@ final class LabelStore {
         LabelDesign(lines: [[.symbol("leaf.fill"), .text(" Basil")]], font: .serif, weight: .medium),
         LabelDesign(lines: [[.text("Spare keys "), .symbol("key.fill")]], style: .inverted),
         LabelDesign(lines: [[.symbol("shippingbox.fill"), .text(" Winter clothes")], [.text("Attic, shelf 2")]],
-                    weight: .bold, alignment: .leading),
+                    weight: .bold, alignment: .leading, pointSize: 14),
     ]
 }
