@@ -219,11 +219,17 @@ struct LabelEditorView: View {
     }
 
     private func correction(for layout: LabelCanvas.Layout) -> Double? {
-        let size = layout.defaultPointSize
-        guard size < layout.pointSize, LabelDesign.pointSizeRange.contains(size) else { return nil }
+        // A saved Fit label may be too tall at the common starting size. Offer a
+        // smaller whole point size without changing the label until the user accepts.
         var label = design
-        label.pointSize = size
-        return LabelRasterizer.bitmap(for: label) == nil ? nil : size
+        var size = design.pointSize == nil ? layout.pointSize.rounded(.up) - 1 : layout.defaultPointSize
+        while size < layout.pointSize, LabelDesign.pointSizeRange.contains(size) {
+            label.pointSize = size
+            if LabelRasterizer.bitmap(for: label) != nil { return size }
+            if design.pointSize != nil { break }
+            size -= 1
+        }
+        return nil
     }
 
     private func commitSize() {
