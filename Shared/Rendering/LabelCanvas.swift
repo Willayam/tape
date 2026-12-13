@@ -4,53 +4,53 @@ import SwiftUI
 /// The preview and the printer both rasterize this view, so they cannot disagree.
 struct LabelCanvas: View {
     let design: LabelDesign
-    /// Font size and per-line nudges that fit the ink to the printable band. See `LabelRasterizer.layout`.
     let layout: Layout
+    let textImage: CGImage?
 
     struct Layout {
-        var fontSize: CGFloat
-        /// The largest size this text's ink fits the band at, which is the size when no point size is set.
-        var fitSize: CGFloat
-        /// Moves each non-blank line from the middle of its slot to where the block layout puts it.
-        var offsets: [CGFloat]
-    }
-
-    /// How the printable band divides into one slot per line.
-    struct Slots {
-        let height: CGFloat
-        let lines: [LabelLine]
-        let framed: Bool
         let inset: CGFloat
-        let gap: CGFloat
         let lineHeight: CGFloat
+        let defaultPointSize: Double
+        let pointSize: Double
+        let firstBaseline: CGFloat
+        let pitch: CGFloat
+
+        var fontSize: CGFloat { pointSize * LabelDesign.dotsPerPoint }
 
         init(_ design: LabelDesign) {
-            height = CGFloat(design.tape.printableDots)
-            lines = design.lines.filter { !LabelCanvas.isBlank($0) }
-            let count = max(lines.count, 1)
-            framed = design.style != .plain
-            inset = framed ? max(3, (height * 0.1).rounded()) : 0
-            gap = count > 1 ? max(1, (height * 0.03).rounded()) : 0
-            lineHeight = (height - inset * 2 - gap * CGFloat(count - 1)) / CGFloat(count)
-        }
+            let height = CGFloat(design.tape.printableDots)
+            inset = design.style == .plain ? 0 : max(3, (height * 0.1).rounded())
+            let count = CGFloat(max(design.lines.count, 1))
+            let available = height - inset * 2
+            lineHeight = available / count
 
-        func center(of line: Int) -> CGFloat {
-            inset + CGFloat(line) * (lineHeight + gap) + lineHeight / 2
+            let font = LabelText.font(design.font, weight: design.weight, size: LabelDesign.dotsPerPoint)
+            let gap = max(1, (height * 0.03).rounded())
+            let capitalRows = font.capHeight * count
+            let heightPerPoint = max(font.ascender, capitalRows) - font.descender
+            let points = (available - gap * (count - 1)) / heightPerPoint
+            defaultPointSize = (points * 10).rounded(.down) / 10
+            pointSize = design.pointSize ?? defaultPointSize
+
+            let capHeight = font.capHeight * pointSize
+            pitch = capHeight.rounded(.up) + gap
+            let blockHeight = capHeight + pitch * (count - 1) - font.descender * pointSize
+            firstBaseline = ((height - blockHeight) / 2 + capHeight).rounded()
         }
     }
 
     var body: some View {
-        let slots = Slots(design)
-        let height = slots.height
+        let height = CGFloat(design.tape.printableDots)
+        let framed = design.style != .plain
         let endPadding = (design.endPaddingMM * LabelDesign.dotsPerMM).rounded()
-        let padding = endPadding + (slots.framed ? slots.inset + slots.lineHeight * 0.3 : 0)
+        let padding = endPadding + (framed ? layout.inset + layout.lineHeight * 0.3 : 0)
         let qr = design.qrCode.flatMap(QRCode.make)
-        let hasText = !slots.lines.isEmpty
+        let hasText = textImage != nil
         let side = Int(height)
         // Four squares of white between the code and the text, the quiet zone QR readers expect.
         let quietZone = qr.map { (CGFloat(side) * 4 / CGFloat($0.modules)).rounded(.up) } ?? 0
         // Plain text needs no padding of its own after the code. A frame keeps its padding inside.
-        let qrTrailing = hasText ? (slots.framed ? quietZone : 0) : endPadding
+        let qrTrailing = hasText ? (framed ? quietZone : 0) : endPadding
         let qrWidth = qr == nil ? 0 : endPadding + CGFloat(side) + qrTrailing
         let fixedWidth = design.fixedLengthMM.map { CGFloat(($0 * LabelDesign.dotsPerMM).rounded()) }
 
@@ -63,14 +63,14 @@ struct LabelCanvas: View {
                     .padding(.trailing, qrTrailing)
             }
             if hasText || qr == nil {
-                VStack(alignment: design.alignment.horizontal, spacing: slots.gap) {
-                    ForEach(Array(slots.lines.enumerated()), id: \.offset) { index, line in
-                        Self.line(line, design: design, fontSize: layout.fontSize)
-                            .offset(y: index < layout.offsets.count ? layout.offsets[index] : 0)
-                            .frame(height: slots.lineHeight)
+                ZStack {
+                    if let textImage {
+                        Image(decorative: textImage, scale: 1)
+                            .renderingMode(.template)
+                            .interpolation(.none)
                     }
                 }
-                .padding(.leading, qr != nil && !slots.framed ? quietZone : padding)
+                .padding(.leading, qr != nil && !framed ? quietZone : padding)
                 .padding(.trailing, padding)
                 .frame(
                     minWidth: fixedWidth.map { max(0, $0 - qrWidth) },
@@ -106,15 +106,6 @@ struct LabelCanvas: View {
         }
     }
 
-    /// One line of the label at `fontSize`, sized to its own content.
-    static func line(_ line: LabelLine, design: LabelDesign, fontSize: CGFloat) -> some View {
-        text(for: line, fontSize: fontSize, weight: design.weight)
-            .font(.system(size: fontSize, weight: design.weight.weight, design: design.font.design))
-            .fontWidth(design.font.width)
-            .lineLimit(1)
-            .fixedSize()
-    }
-
     static func text(for line: LabelLine, fontSize: CGFloat, weight: LabelWeight) -> Text {
         line.reduce(Text(verbatim: "")) { result, segment in
             switch segment {
@@ -129,12 +120,6 @@ struct LabelCanvas: View {
                     .baselineOffset(FontIcons.baselineOffset(fontSize: fontSize))
                 return Text("\(result)\(icon)")
             }
-        }
-    }
-
-    static func isBlank(_ line: LabelLine) -> Bool {
-        line.allSatisfy {
-            if case .text(let s) = $0 { s.trimmingCharacters(in: .whitespaces).isEmpty } else { false }
         }
     }
 }
